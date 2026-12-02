@@ -1,0 +1,352 @@
+---
+title: "Desigualdad, ingreso y pobreza en Sudamérica (1980–2025): un dashboard interactivo para explorar la hipótesis de Kuznets"
+author: "Gonzalo Gamboa Villar, Jorge Luis Mendoza Quispe y Aurelio Vargas Jibaja"
+date: "`r format(Sys.Date(), '%d/%m/%Y')`"
+lang: es
+output:
+  html_document:
+    theme: flatly
+    highlight: tango
+    toc: true
+    toc_depth: 3
+    toc_float:
+      collapsed: false
+      smooth_scroll: true
+    df_print: paged
+    self_contained: true
+---
+
+```{css, echo=FALSE}
+@import url('[https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Merriweather:wght@700&display=swap](https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Merriweather:wght@700&display=swap)');
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 16px;
+  line-height: 1.7;
+  color: #2c3e50;
+}
+
+h1, h2, h3, h4, .title {
+  font-family: 'Merriweather', Georgia, serif;
+  color: #1a252f;
+  margin-top: 1.5em;
+}
+
+.title {
+  font-size: 2.1em;
+  line-height: 1.25;
+}
+
+table {
+  font-size: 14.5px;
+}
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      fig.align = "center")
+library(readxl)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(knitr)
+
+# IMPORTANTE: este archivo (informe.Rmd) debe estar en la MISMA carpeta
+# que app.R y data_final.xlsx.
+datos <- read_excel("data_final.xlsx")
+names(datos)[names(datos) %in% c("Gdp_per", "GDP_per", "PBI_per")] <- "PBI_per"
+
+datos <- datos |>
+  mutate(across(c(Fecha, Gini, PBI_per, Pobreza, Pop), as.numeric),
+         Pais = recode(Pais, Brazil = "Brasil", Peru = "Perú",
+                       Suriname = "Surinam"),
+         Tasa_pob = 100 * Pobreza / Pop) |>
+  arrange(Pais, Fecha)
+
+# Validaciones: sin valores faltantes y sin países-año repetidos
+stopifnot(!anyNA(datos[, c("Fecha", "Gini", "PBI_per", "Pobreza", "Pop")]))
+stopifnot(nrow(datos |> count(Pais, Fecha) |> filter(n > 1)) == 0)
+
+anio_ini <- min(datos$Fecha)
+anio_fin <- max(datos$Fecha)
+n_paises <- n_distinct(datos$Pais)
+fmt <- function(x, d = 0) formatC(x, format = "f", digits = d, big.mark = ",")
+```
+# 1. Carátula
+
+**Universidad Continental · Maestría en Economía con Especialización en Data Analytics**
+
+**Curso:** Herramientas Informáticas I
+
+**Docente:** Joel Jovani Turco Quinto
+
+**Informe:** Producto Académico Colaborativo (PAC)
+
+**Integrantes del equipo:**
+
+- Gonzalo Gamboa Villar (líder)
+- Jorge Luis Mendoza Quispe
+- Aurelio Vargas Jibaja
+
+**Fecha:** `r format(Sys.Date(), "%d/%m/%Y")`
+
+# 2. Objetivo
+
+**Pregunta:** ¿Cómo se relacionan el ingreso, la desigualdad y la pobreza en Sudamérica entre `r anio_ini` y `r anio_fin`, y qué tan compatible es esa relación con la curva de Kuznets?
+
+**Objetivo:** Construir un dashboard interactivo en R (Shiny) que permita explorar la evolución y la comparación del Gini, el PBI per cápita y la pobreza de `r n_paises` países sudamericanos, y estimar un modelo estadístico descriptivo.
+
+**Alcance:** El análisis es descriptivo. Una asociación estadística no demuestra causalidad.
+
+**Enlaces del proyecto:**
+
+- [Repositorio en GitHub](https://github.com/gon030708/dashboard-kuznets-sudamerica)
+- [Dashboard en shinyapps.io](https://grupo4hidashboardkuznetssudamerica19802026uc.shinyapps.io/dashboard-kuznets/)
+
+# 3. Características de la base de datos
+
+**Fuente.** Todos los datos se descargaron de la página oficial de Gapminder (<https://www.gapminder.org/data/>), mediante Gapminder Tools, y se reunieron en el archivo `data_final.xlsx`.
+
+**Periodo y unidad de observación.** Cada fila representa un país en un año. La base cubre `r anio_ini`–`r anio_fin` y `r n_paises` países (`r paste(sort(unique(datos$Pais)), collapse = ", ")`), es decir, `r nrow(datos)` observaciones. No tiene valores faltantes ni filas repetidas.
+
+**Variables.**
+
+| Variable | Qué representa | Unidad |
+|---|---|---|
+| `Fecha` | Año de la observación | Año |
+| `Pais` | País | — |
+| `Gini` | Índice de Gini: mide la desigualdad del ingreso | 0 a 100 (más alto = más desigualdad) |
+| `Gdp_per` | PBI per cápita | US$ (paridad de poder adquisitivo) |
+| `Pobreza` | Número de personas en pobreza, según Gapminder | Personas |
+| `Pop` | Población total | Personas |
+| `Tasa_pob` (calculada) | `Pobreza / Pop × 100` | Porcentaje |
+
+**Indicadores descriptivos.** La Tabla 1 muestra los valores del último año disponible para cada país.
+
+```{r tabla-ultimo}
+tab_ult <- datos |>
+  filter(Fecha == anio_fin) |>
+  arrange(Pais) |>
+  transmute(País = Pais, Gini = Gini, `PBI pc (US$)` = PBI_per,
+            `Tasa de pobreza (%)` = Tasa_pob,
+            `Población (millones)` = Pop / 1e6)
+kable(tab_ult, digits = c(0, 1, 0, 2, 1), format.args = list(big.mark = ","),
+      caption = paste0("Tabla 1. Valores por país en ", anio_fin))
+```
+
+Para describir la región en conjunto se usan dos criterios distintos: el Gini se resume con un **promedio simple** (cada país pesa igual), mientras que el PBI per cápita y la tasa de pobreza se calculan **ponderando por población** (los países más poblados pesan más).
+
+# 4. Descripción del dashboard
+
+## 4.1 Filtros
+
+El panel lateral del dashboard tiene cuatro filtros:
+
+| Filtro | Qué hace |
+|---|---|
+| País | Muestra un país o todos |
+| Rango de años | Define el periodo analizado; el último año es el de referencia para el mapa, los indicadores y el ranking |
+| Tamaño de población | Filtra países pequeños, medianos o grandes |
+| Indicador principal | Elige la variable que muestran los gráficos (Gini, PBI per cápita, tasa de pobreza, número de pobres o población) |
+
+## 4.2 Pestañas
+
+| Pestaña | Qué muestra |
+|---|---|
+| Panorama | Indicadores resumen, mapa de Sudamérica y evolución en el tiempo |
+| Relaciones | Gráfico de burbujas animado, curva de Kuznets, pobreza frente a PBI per cápita y matriz de correlaciones |
+| Ranking | Ranking de países, mapa de calor y cambio entre el primer y el último año |
+| Modelo | Dispersión con recta de regresión, regresión múltiple e interpretación |
+| Variables | Definición de las variables y de la curva de Kuznets |
+| Datos | Tabla de datos filtrados con opción de descarga en CSV |
+
+## 4.3 Capturas
+
+```{r capturas, results='asis'}
+caps <- c("01_panorama.png" = "Pestaña Panorama",
+          "02_relaciones.png" = "Pestaña Relaciones",
+          "03_ranking.png" = "Pestaña Ranking",
+          "04_modelo.png" = "Pestaña Modelo",
+          "05_variables.png" = "Pestaña Variables",
+          "06_datos.png" = "Pestaña Datos")
+for (f in names(caps)) {
+  ruta <- file.path("evidencias", f)
+  if (file.exists(ruta)) {
+    cat("![", caps[[f]], "](", ruta, ")\n\n", sep = "")
+  } else {
+    cat("*[Pendiente: guardar la captura ", f,
+        " en la carpeta evidencias]*\n\n", sep = "")
+  }
+}
+```
+
+## 4.4 Video de uso
+
+[Ver el video demostrativo](https://drive.google.com/file/d/1IB5uTyJRdt4aktMDkTrNAg4Zt_j4qX87/view?usp=sharing)
+
+## 4.5 Detalles técnicos
+
+- Se programó en **R** con **Shiny**; el diseño usa `bslib`, los gráficos interactivos `plotly` y las tablas `DT`.
+- Los datos se leen del archivo `data_final.xlsx` con `readxl`, usando una ruta relativa.
+- Los datos filtrados se calculan con `reactive()`, de modo que todos los gráficos se actualizan cuando el usuario cambia un filtro.
+- Se usan mensajes de validación (`validate(need())`) cuando la selección no tiene datos suficientes.
+- El código está en GitHub y el dashboard está publicado en shinyapps.io.
+
+## 4.6 Resultados e interpretación
+
+### Evolución regional
+
+```{r regional, fig.width=7, fig.height=6}
+regional <- datos |>
+  group_by(Fecha) |>
+  summarise(gini = mean(Gini),
+            pbi = weighted.mean(PBI_per, Pop),
+            tasa = 100 * sum(Pobreza) / sum(Pop),
+            .groups = "drop")
+ini <- regional |> filter(Fecha == anio_ini)
+fin <- regional |> filter(Fecha == anio_fin)
+
+regional |>
+  pivot_longer(-Fecha, names_to = "indicador", values_to = "valor") |>
+  mutate(indicador = factor(indicador, levels = c("gini", "pbi", "tasa"),
+         labels = c("Índice de Gini (promedio simple)",
+                    "PBI per cápita, US$ (ponderado por población)",
+                    "Tasa de pobreza, % (ponderada por población)"))) |>
+  ggplot(aes(Fecha, valor)) +
+  geom_line(linewidth = 1, color = "#2c7fb8") +
+  facet_wrap(~indicador, ncol = 1, scales = "free_y") +
+  labs(x = "Año", y = NULL, caption = "Figura 1. Evolución de los tres indicadores") +
+  theme_minimal(base_size = 12)
+```
+
+**Observación:** Entre `r anio_ini` y `r anio_fin`, el PBI per cápita ponderado pasó de US$ `r fmt(ini$pbi)` a US$ `r fmt(fin$pbi)`, y la tasa de pobreza pasó de `r fmt(ini$tasa, 1)` % a `r fmt(fin$tasa, 1)` %. El Gini promedio pasó de `r fmt(ini$gini, 1)` a `r fmt(fin$gini, 1)`.
+
+**Interpretación:** El ingreso por persona aumentó y la pobreza se redujo de forma marcada, mientras que la desigualdad cambió muy poco en el promedio regional. Esto no indica que el ingreso sea la causa de la reducción de la pobreza.
+
+### Ranking de desigualdad
+
+```{r ranking, fig.width=7, fig.height=4}
+rank_fin <- datos |> filter(Fecha == anio_fin) |> arrange(desc(Gini))
+
+rank_fin |>
+  mutate(Pais = reorder(Pais, Gini)) |>
+  ggplot(aes(Gini, Pais)) +
+  geom_col(fill = "#2c7fb8") +
+  geom_text(aes(label = round(Gini, 1)), hjust = -0.15, size = 3.5) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(x = "Índice de Gini", y = NULL,
+       caption = paste0("Figura 2. Gini por país en ", anio_fin)) +
+  theme_minimal(base_size = 12)
+```
+
+**Observación:** En `r anio_fin`, el país con mayor Gini es `r rank_fin$Pais[1]` (`r fmt(rank_fin$Gini[1], 1)`) y el de menor Gini es `r rank_fin$Pais[nrow(rank_fin)]` (`r fmt(rank_fin$Gini[nrow(rank_fin)], 1)`).
+
+**Interpreta:** Existen diferencias importantes de desigualdad entre países de la misma región.
+
+### Curva de Kuznets
+
+La hipótesis de Kuznets (Kuznets, 1955) plantea que la desigualdad primero aumenta y luego disminuye a medida que crece el ingreso por persona, formando una "U invertida". Para explorarla se estimó, por mínimos cuadrados ordinarios (MCO), el mismo modelo del dashboard:
+
+*Gini = β0 + β1 · ln(PBI pc) + β2 · ln(PBI pc)² + β3 · ln(Pobreza) + ε*
+
+```{r modelo}
+d_mod <- datos |>
+  filter(PBI_per > 0, Pobreza > 0) |>
+  mutate(ln_pbi = log(PBI_per), ln_pbi2 = ln_pbi^2, ln_pob = log(Pobreza))
+
+modelo <- lm(Gini ~ ln_pbi + ln_pbi2 + ln_pob, data = d_mod)
+s <- summary(modelo)
+co <- s$coefficients
+b1 <- unname(coef(modelo)["ln_pbi"])
+b2 <- unname(coef(modelo)["ln_pbi2"])
+b3 <- unname(coef(modelo)["ln_pob"])
+punto <- exp(-b1 / (2 * b2))
+
+tabla_modelo <- data.frame(
+  Variable = c("Intercepto", "ln(PBI pc)", "ln(PBI pc) al cuadrado", "ln(Pobreza)"),
+  Coeficiente = co[, 1], `Error estándar` = co[, 2],
+  `Estadístico t` = co[, 3], `Valor p` = co[, 4],
+  check.names = FALSE
+)
+kable(tabla_modelo, digits = c(0, 3, 3, 2, 4), row.names = FALSE,
+      caption = paste0("Tabla 2. Resultados del modelo (n = ", nobs(modelo), ")"))
+```
+
+```{r kuznets, fig.width=7, fig.height=4.5}
+ggplot(d_mod, aes(ln_pbi, Gini)) +
+  geom_point(aes(color = Pais), alpha = 0.6) +
+  geom_smooth(method = "lm", formula = y ~ x + I(x^2), se = FALSE,
+              color = "black") +
+  labs(x = "ln(PBI per cápita)", y = "Índice de Gini", color = "País",
+       caption = "Figura 3. Gini frente a ln(PBI per cápita), con ajuste cuadrático") +
+  theme_minimal(base_size = 12)
+```
+
+**Observación:** El coeficiente de ln(PBI pc) es `r fmt(b1, 2)` y el de su cuadrado es `r fmt(b2, 2)`. El R² del modelo es `r fmt(s$r.squared, 3)`. `r if (b1 > 0 && b2 < 0) paste0("Los signos corresponden a una U invertida y el punto de inflexión estimado es de unos US$ ", fmt(punto), " de PBI per cápita.") else "Los signos no corresponden a una U invertida."`
+
+**Interpretación:** `r if (b1 > 0 && b2 < 0) "El resultado es compatible con la hipótesis de Kuznets," else "El resultado no respalda la hipótesis de Kuznets,"` pero el modelo explica solo una parte pequeña de la variación del Gini y mezcla países y años, por lo que debe leerse como una asociación descriptiva y no como una prueba. El coeficiente de ln(Pobreza) es `r fmt(b3, 2)`: como la pobreza está medida en número de personas, también depende del tamaño de la población.
+
+# 5. Conclusiones
+
+1. **El ingreso aumentó y la pobreza cayó.** Entre `r anio_ini` y `r anio_fin`, el PBI per cápita regional pasó de US$ `r fmt(ini$pbi)` a US$ `r fmt(fin$pbi)` y la tasa de pobreza bajó de `r fmt(ini$tasa, 1)` % a `r fmt(fin$tasa, 1)` % (Figura 1). *Alcance:* es una descripción, no una explicación causal.
+2. **La desigualdad cambió poco en promedio, pero es distinta entre países.** El Gini promedio pasó de `r fmt(ini$gini, 1)` a `r fmt(fin$gini, 1)`, y en `r anio_fin` va de `r fmt(rank_fin$Gini[nrow(rank_fin)], 1)` (`r rank_fin$Pais[nrow(rank_fin)]`) a `r fmt(rank_fin$Gini[1], 1)` (`r rank_fin$Pais[1]`) (Figura 2). *Alcance:* el Gini de Gapminder se usa con fines ilustrativos.
+3. **La relación con Kuznets es compatible, pero débil.** El modelo tiene un R² de `r fmt(s$r.squared, 3)` (Tabla 2 y Figura 3). *Alcance:* el modelo agrupa países y años y no controla diferencias propias de cada país.
+
+**Bondades**
+
+- Permite explorar y comparar países y periodos sin modificar el código.
+- Integra gráficos, tablas, un modelo estadístico y su interpretación en un solo lugar.
+- Es reproducible: el código y los datos están en un repositorio público.
+
+**Limitaciones**
+
+- Los datos provienen de Gapminder y las series más recientes pueden incluir estimaciones.
+- La muestra se limita a `r n_paises` países de Sudamérica.
+- El modelo es descriptivo y no establece causalidad.
+
+**Futuras mejoras**
+
+- Incorporar más países, años y variables (por ejemplo, educación o empleo).
+- Estimar un modelo de panel con efectos fijos por país.
+- Contrastar los resultados con datos de encuestas de hogares.
+
+# 6. Referencias
+
+Gapminder. (s. f.). *Gapminder data* [Conjunto de datos]. https://www.gapminder.org/data/
+
+Kuznets, S. (1955). Economic growth and income inequality. *The American Economic Review, 45*(1), 1–28.
+
+R Core Team. (`r R.version$year`). *R: A language and environment for statistical computing*. R Foundation for Statistical Computing. https://www.R-project.org/
+
+Universidad Continental. (2024). *Guía de actividades de aprendizaje: Herramientas Informáticas I*.
+
+**Paquetes de R** (generadas con `citation()`):
+
+```{r refs-paquetes, results='asis'}
+for (pk in c("shiny", "bslib", "plotly", "DT", "readxl", "dplyr", "tidyr", "ggplot2")) {
+  if (requireNamespace(pk, quietly = TRUE)) {
+    cat(format(citation(pk), style = "text"), "\n\n")
+  }
+}
+```
+
+# 7. Anexos
+
+## Anexo A. Salida completa del modelo
+
+```{r anexo-modelo, comment=""}
+print(s)
+```
+
+## Anexo B. Información de la sesión de R
+
+```{r anexo-sesion, comment=""}
+sessionInfo()
+```
+
+## Anexo C. Código de la aplicación (`app.R`)
+
+```{r anexo-app, results='asis', eval=file.exists("app.R")}
+cat("<details><summary>Ver el código de app.R</summary>\n\n```r\n")
+cat(readLines("app.R", encoding = "UTF-8"), sep = "\n")
+cat("\n```\n\n</details>\n")
+```

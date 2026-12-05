@@ -12,7 +12,7 @@ Dashboard interactivo en **R Shiny** que analiza la relación entre el **índice
 |:--------|:----|
 | 🚀 Dashboard en línea | [Abrir dashboard](https://grupo4hidashboardkuznetssudamerica19802026uc.shinyapps.io/dashboard-kuznets/) |
 | 📄 Informe RPubs | [Abrir informe](http://rpubs.com/gon2026_/dashboard-kuznets-sudamerica) |
-| 🎥 Video de uso | [Ver video](https://drive.google.com/file/d/1xPuv06Bbbwes1s5QqgFfPjoT77z---Kl/view?usp=sharing) |
+| 🎥 Video de uso | [Ver video](https://youtu.be/mVlzSI1m8bI) |
 | 📊 Dataset | [Gapminder Data](https://www.gapminder.org/data/) |
 
 ---

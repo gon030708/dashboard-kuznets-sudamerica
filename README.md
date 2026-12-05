@@ -134,3 +134,10 @@ shiny::runApp()
 - Gonzalo Gamboa Villar (líder)
 - Jorge Luis Mendoza Quispe
 - Aurelio Vargas Jibaja
+
+- ## Curso y programa
+
+- **Curso:** Herramientas Informáticas I
+- **Docente:** Joel Jovani Turco Quinto
+- **Programa:** Maestría en Economía con especialización en Data Analytics
+- **Institución:** Escuela de Posgrado, Universidad Continental

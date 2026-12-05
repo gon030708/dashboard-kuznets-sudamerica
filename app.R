@@ -7,7 +7,10 @@
 #  abre app.R en RStudio y pulsa "Run App".
 # =============================================================================
 
-# ---- 0. Activar Paquetes ------------------------------------------------------------
+# ---- 0. Paquetes ------------------------------------------------------------
+paquetes <- c("shiny", "bslib", "plotly", "readxl", "dplyr", "tidyr", "DT")
+faltan <- paquetes[!paquetes %in% rownames(installed.packages())]
+if (length(faltan) > 0) install.packages(faltan)
 
 library(shiny)
 library(bslib)
@@ -93,6 +96,10 @@ escala_color <- list(   # escalas propias: valores bajos claros, altos intensos
   Pop_millon = list(c(0, "#bbf7d0"), c(0.5, "#34d399"), c(1, "#047857"))
 )
 
+# Fuente que se muestra al pie de cada panel (edítala aquí si quieres citar la fuente original)
+texto_fuente <- "Fuente: elaboración propia con base en data_final.xlsx (1980–2025)."
+fuente <- function(...) card_footer(class = "nota", ..., div(class = "fuente", texto_fuente))
+
 fmt_num <- function(x, d = 0) formatC(x, format = "f", digits = d, big.mark = ",")
 fmt_big <- function(x) {
   ifelse(x >= 1e6, paste0(fmt_num(x / 1e6, 1), " M"),
@@ -147,6 +154,7 @@ css <- "
   .irs--shiny .irs-bar { background: #38bdf8; border-color: #38bdf8; }
   .irs--shiny .irs-from, .irs--shiny .irs-to, .irs--shiny .irs-single { background: #38bdf8; }
   .nota { font-size: .78rem; color: #94a3b8; }
+  .fuente { font-size: .72rem; color: #94a3b8; font-style: italic; margin-top: 2px; }
   .selectize-input, .selectize-dropdown { background: #111a2e !important; color: #e2e8f0 !important;
                                           border-color: #334155 !important; }
   .selectize-input .item { background: #1e293b !important; color: #e2e8f0 !important;
@@ -220,13 +228,6 @@ filtros <- sidebar(
               selected = "Todos"),
   sliderInput("anios", "📅 Rango de años", min = anios[1], max = anios[2],
               value = anios, step = 1, sep = ""),
-  checkboxGroupInput(
-    "tamano", "👥 Tamaño de población (2025)",
-    choices = c("Pequeño (< 10 M)" = "Pequeño",
-                "Mediano (10–40 M)" = "Mediano",
-                "Grande (> 40 M)"   = "Grande"),
-    selected = c("Pequeño", "Mediano", "Grande")
-  ),
   selectInput("indicador", "📊 Indicador principal", choices = indicadores,
               selected = "Gini"),
   hr(),
@@ -249,27 +250,28 @@ ui <- page_navbar(
     layout_columns(
       fill = FALSE,
       col_widths = c(3, 3, 3, 3),
-      value_box(title = "Gini promedio", value = textOutput("kpi_gini"),
+      value_box(title = "Gini promedio 2025", value = textOutput("kpi_gini"),
                 showcase = plotlyOutput("spark_gini"), showcase_layout = "bottom",
                 p(textOutput("kpi_gini_d", inline = TRUE)), class = "vb-1"),
-      value_box(title = "PBI per cápita promedio", value = textOutput("kpi_pbi"),
+      value_box(title = "PBI per cápita promedio 2025 (Dólar estadounidense)", value = textOutput("kpi_pbi"),
                 showcase = plotlyOutput("spark_pbi"), showcase_layout = "bottom",
                 p(textOutput("kpi_pbi_d", inline = TRUE)), class = "vb-2"),
-      value_box(title = "Tasa de pobreza", value = textOutput("kpi_pob"),
+      value_box(title = "Tasa de pobreza 2025", value = textOutput("kpi_pob"),
                 showcase = plotlyOutput("spark_pob"), showcase_layout = "bottom",
                 p(textOutput("kpi_pob_d", inline = TRUE)), class = "vb-3"),
-      value_box(title = "Población total", value = textOutput("kpi_pop"),
+      value_box(title = "Población total 2025", value = textOutput("kpi_pop"),
                 showcase = plotlyOutput("spark_pop"), showcase_layout = "bottom",
                 p(textOutput("kpi_pop_d", inline = TRUE)), class = "vb-4")
     ),
+    div(class = "fuente", style = "margin: -6px 0 4px 4px;", texto_fuente),
     layout_columns(
       col_widths = c(5, 7),
       card(full_screen = TRUE,
            card_header(textOutput("titulo_mapa")),
-           plotlyOutput("mapa", height = "100%")),
+           plotlyOutput("mapa", height = "100%"), fuente()),
       card(full_screen = TRUE,
            card_header(textOutput("titulo_evol")),
-           plotlyOutput("evolucion", height = "100%"))
+           plotlyOutput("evolucion", height = "100%"), fuente())
     )
   ),
 
@@ -278,37 +280,37 @@ ui <- page_navbar(
     "Relaciones", fillable = FALSE,
     card(full_screen = TRUE, min_height = 560,
          card_header("🫧 Gini vs PBI per cápita (tamaño = población) — pulsa ▶ Play para animar"),
-         plotlyOutput("burbujas", height = "100%")),
+         plotlyOutput("burbujas", height = "100%"), fuente()),
     layout_columns(
       col_widths = c(4, 4, 4), min_height = 460,
       card(full_screen = TRUE,
            card_header("📐 Curva de Kuznets: Gini vs ln(PBI pc)"),
            plotlyOutput("kuznets", height = "100%"),
-           card_footer(class = "nota", textOutput("kuznets_txt"))),
+           fuente(textOutput("kuznets_txt"))),
       card(full_screen = TRUE,
            card_header("💸 Pobreza (%) vs PBI per cápita"),
-           plotlyOutput("pob_pbi", height = "100%")),
+           plotlyOutput("pob_pbi", height = "100%"), fuente()),
       card(full_screen = TRUE,
            card_header("🔗 Matriz de correlaciones"),
-           plotlyOutput("correl", height = "100%"))
+           plotlyOutput("correl", height = "100%"), fuente())
     )
   ),
 
   # --- Pestaña 3.3: Ranking y comparación --------------------------------------
   nav_panel(
-    "Ranking",
+    "Ranking", fillable = FALSE,
     layout_columns(
-      col_widths = c(5, 7),
-      card(full_screen = TRUE,
+      col_widths = c(5, 7), fill = FALSE,
+      card(full_screen = TRUE, height = 500,
            card_header(textOutput("titulo_rank")),
-           plotlyOutput("ranking", height = "100%")),
-      card(full_screen = TRUE,
+           plotlyOutput("ranking", height = "100%"), fuente()),
+      card(full_screen = TRUE, height = 500,
            card_header(textOutput("titulo_heat")),
-           plotlyOutput("heatmap", height = "100%"))
+           plotlyOutput("heatmap", height = "100%"), fuente())
     ),
-    card(full_screen = TRUE, min_height = 320,
+    card(full_screen = TRUE, height = 460, fill = FALSE,
          card_header(textOutput("titulo_cambio")),
-         plotlyOutput("cambio", height = "100%"))
+         plotlyOutput("cambio", height = "100%"), fuente())
   ),
 
   # --- Pestaña 3.4: Modelo econométrico ---------------------------------------
@@ -316,9 +318,9 @@ ui <- page_navbar(
     "Modelo", fillable = FALSE,
     
     card(full_screen = TRUE, min_height = 480,
-         card_header("📉 Dispersión: Índice de Gini vs PBI per cápita con recta de regresión"),
+         card_header("📉 Dispersión: Índice de Gini vs PBI per cápita (color y tamaño = población) con recta de regresión"),
          plotlyOutput("disp_modelo", height = "100%"),
-         card_footer(class = "nota", textOutput("disp_txt"))),
+         fuente(textOutput("disp_txt"))),
     
     layout_columns(
       col_widths = c(6, 6), fill = FALSE,
@@ -332,10 +334,11 @@ ui <- page_navbar(
            uiOutput("stats_modelo"),
            p(class = "nota mt-2",
              "Significancia: *** p < 0.01, ** p < 0.05, * p < 0.10.",
-             "Pobreza = número de pobres. Estimado con los datos filtrados (país, años y tamaño).")),
+             "Pobreza = número de pobres. Estimado con los datos filtrados (país y años)."),
+           fuente()),
       card(full_screen = TRUE, fill = FALSE,
            card_header("💡 Interpretación de coeficientes y estadísticos"),
-           uiOutput("interpretacion"))
+           uiOutput("interpretacion"), fuente())
     )),
 
   # --- Pestaña 3.5: Variables -------------------------------------------------
@@ -388,7 +391,9 @@ ui <- page_navbar(
           p("Formulada por el economista Simon Kuznets en 1955, esta hipótesis relaciona el",
             "crecimiento del ingreso per cápita (eje horizontal) con el nivel de",
             "desigualdad, medido habitualmente por el índice de Gini (eje vertical).")))
-      )
+      ),
+      card_footer(class = "nota", div(class = "fuente",
+        "Fuente: elaboración propia con base en Kuznets (1955) y definiciones estándar de indicadores económicos."))
     )
   ),
 
@@ -400,7 +405,7 @@ ui <- page_navbar(
                          span("🗂 Datos filtrados"),
                          downloadButton("descargar", "Descargar CSV",
                                         class = "btn-sm btn-info"))),
-         DTOutput("tabla"))
+         DTOutput("tabla"), fuente())
   ),
 
   nav_spacer(),
@@ -416,10 +421,8 @@ server <- function(input, output, session) {
 
   # Datos filtrados
   df <- reactive({
-    validate(need(length(input$tamano) > 0, "Selecciona al menos un tamaño de población."))
     out <- datos %>%
       filter(Pais_es %in% paises_sel(),
-             Tamano %in% input$tamano,
              Fecha >= input$anios[1], Fecha <= input$anios[2])
     validate(need(nrow(out) > 0, "No hay datos con esa combinación de filtros."))
     out
@@ -769,17 +772,24 @@ server <- function(input, output, session) {
       add_ribbons(data = grid, x = ~PBI_per, ymin = ~lwr, ymax = ~upr,
                   fillcolor = "rgba(250,204,21,.18)", line = list(width = 0),
                   name = "IC 95%", hoverinfo = "none") %>%
-      add_markers(data = d, x = ~PBI_per, y = ~Gini, color = ~Pais_es, colors = pal_paises,
-                  marker = list(size = 8, opacity = 0.75, line = list(width = .5, color = "#fff")),
+      # Color y tamaño de cada punto en función de la población (millones)
+      add_markers(data = d, x = ~PBI_per, y = ~Gini, name = "Países (color y tamaño = población)",
+                  marker = list(
+                    size = ~Pop_millon, sizemode = "area", sizemin = 4,
+                    sizeref = 2 * max(d$Pop_millon) / (45^2),
+                    color = ~Pop_millon, colorscale = "Viridis", showscale = TRUE,
+                    colorbar = list(title = list(text = "Población<br>(millones)"), thickness = 12, len = 0.7, y = 0.4),
+                    opacity = 0.75, line = list(width = .5, color = "#fff")),
                   text = ~paste0("<b>", Pais_es, "</b> (", Fecha, ")<br>Gini: ", fmt_num(Gini, 1),
-                                 "<br>PBI pc: $", fmt_num(PBI_per)),
+                                 "<br>PBI pc: $", fmt_num(PBI_per),
+                                 "<br>Población: ", fmt_num(Pop_millon, 1), " M"),
                   hoverinfo = "text") %>%
       add_lines(data = grid, x = ~PBI_per, y = ~fit, name = "Recta de regresión",
                 line = list(color = "#facc15", width = 4)) %>%
       layout(xaxis = list(title = "PBI per cápita (US$)"),
              yaxis = list(title = "Índice de Gini")) %>%
       estilo_plotly() %>%
-      layout(legend = list(orientation = "v", x = 1.02, y = 1))
+      layout(legend = list(orientation = "h", x = 0, y = 1.08))
   })
   output$disp_txt <- renderText({
     m <- lm(Gini ~ PBI_per, data = df()); s <- summary(m)$coefficients
